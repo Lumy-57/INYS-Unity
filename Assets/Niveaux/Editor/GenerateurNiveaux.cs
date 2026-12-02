@@ -44,6 +44,12 @@ namespace INYS.Niveaux.Edition
             { 'I', "MurInvisible" }, { 'e', "SortieSecrete" },
         };
 
+        // Tuiles de base qui peuvent manquer (générateur des tuiles plus ancien) : la case reste vide
+        static readonly Dictionary<char, string> TuilesFacultatives = new Dictionary<char, string>
+        {
+            { 'C', "Bougie" },
+        };
+
         // Lettre Godot → Rule Tile des murs taillés (Assets/Tuiles/Murs)
         static readonly Dictionary<char, string> TuilesMurs = new Dictionary<char, string>
         {
@@ -241,6 +247,11 @@ namespace INYS.Niveaux.Edition
                 var t = AssetDatabase.LoadAssetAtPath<TileBase>(chemin);
                 if (t != null) tuiles[kv.Key] = t;
                 else manquantes.Add(chemin + " (INYS > Tuiles > Générer les tuiles)");
+            }
+            foreach (var kv in TuilesFacultatives)
+            {
+                var t = AssetDatabase.LoadAssetAtPath<TileBase>($"{DossierTuiles}/{kv.Value}.asset");
+                if (t != null) tuiles[kv.Key] = t;
             }
             foreach (var kv in TuilesMurs)
             {
