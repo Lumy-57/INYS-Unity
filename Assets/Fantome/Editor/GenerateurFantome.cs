@@ -94,6 +94,7 @@ namespace INYS.Joueur.Edition
 
                 f.visuel = v.transform;
                 f.lueur = l;
+                GenerateurAnimationsFantome.Equiper(go);
                 return PrefabUtility.SaveAsPrefabAsset(go, CheminFantome);
             }
             finally
