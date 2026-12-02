@@ -6,8 +6,8 @@ namespace INYS.Elements
     /// Ombres poursuivantes : elles refont exactement le chemin du fantôme, chacune avec son
     /// retard. Elles partent du point d'apparition du fantôme (l'endroit où l'élément est posé ne
     /// compte pas). Les toucher, c'est mourir ; s'arrêter trop longtemps, c'est les laisser vous
-    /// rattraper. Les ombres elles-mêmes seront créées avec le fantôme : l'élément ne porte que
-    /// les réglages, et n'est visible que dans l'éditeur.
+    /// rattraper. En jeu, l'élément crée ses ombres (OmbrePoursuivante) au lancement du niveau ;
+    /// dans l'éditeur, il n'en montre qu'un aperçu.
     /// </summary>
     public class Ombres : ElementNiveau
     {
@@ -22,7 +22,30 @@ namespace INYS.Elements
         [Tooltip("Compagne (épilogue) : elle marche avec le fantôme sans le toucher, et n'est plus toute noire.")]
         public bool compagne = false;
 
+        readonly System.Collections.Generic.List<OmbrePoursuivante> ombres = new System.Collections.Generic.List<OmbrePoursuivante>();
+
         protected override void Appliquer() { }
+
+        void Start()
+        {
+            if (!Application.isPlaying) return;
+            for (int i = 0; i < nombre; i++)
+            {
+                var go = new GameObject(compagne ? "Compagne" : $"Ombre {i + 1}");
+                go.transform.SetParent(transform, false);
+                var o = go.AddComponent<OmbrePoursuivante>();
+                o.compagne = compagne;
+                o.retard = retard + i * ecart;
+                o.vitesse = vitesse;
+                ombres.Add(o);
+            }
+        }
+
+        public override void Reinitialiser()
+        {
+            foreach (var o in ombres)
+                if (o != null) o.Reinitialiser();
+        }
 
 #if UNITY_EDITOR
         void OnDrawGizmos()

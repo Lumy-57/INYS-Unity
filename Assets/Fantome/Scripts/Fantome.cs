@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using INYS.Elements;
 using INYS.Hub;
 using UnityEngine;
@@ -10,10 +11,14 @@ namespace INYS.Joueur
     /// Le fantôme jouable, porté depuis Player.cs (Godot) : mêmes réglages, convertis en cases
     /// (16 px Godot = 1 case = 1 unité Unity), avec Y vers le haut. Course, coyote time, tampon de
     /// saut, saut variable, apex adouci, chute rapide, glissade et saut mural, dash 8 directions
-    /// avec gel. Pas encore porté : mode Ascension, pentes, vent, zéro gravité, givre, ressorts,
-    /// plateformes mobiles et mort.
+    /// avec gel. Interactions de Godot : mort (pics, marée, regard des yeux, ombres, écrasement
+    /// par une plateforme, chute hors du niveau) puis réapparition à la dernière bougie ; vent,
+    /// zéro gravité, ressorts, cristaux, plateformes mobiles (on est porté, on garde leur élan,
+    /// elles peuvent lancer), ponts traversables par le bas, blocs d'ombre qui ne rendent pas le
+    /// dash. Pas encore porté : mode Ascension, pentes, givre.
     /// Le fantôme n'a pas de collider : il balaie sa boîte (Physics.BoxCast) contre les collisions
-    /// 3D de la scène, dans le plan X/Y (les déclencheurs sont ignorés).
+    /// 3D de la scène, dans le plan X/Y (les déclencheurs sont ignorés). Les éléments et les
+    /// tuiles le voient à travers LienFantome.
     /// </summary>
     [DisallowMultipleComponent]
     public class Fantome : MonoBehaviour
@@ -64,6 +69,26 @@ namespace INYS.Joueur
         public float finDash = 0.55f;
         [Min(0)] public int dashes = 1;
 
+        [Header("Vent et zéro gravité (cases/s²)")]
+        [Tooltip("Accélération vers la vitesse d'un vent vers le haut ou vers le bas.")]
+        public float accelVent = 1500f * Px;
+        [Tooltip("Accélération d'un vent de côté quand on ne pousse pas.")]
+        public float accelVentCote = 900f * Px;
+
+        [Header("Plateformes mobiles")]
+        [Tooltip("Lancé par une plateforme qui s'arrête net : petit bond minimum vers le haut (cases/s).")]
+        public float bondPropulsion = 120f * Px;
+        [Tooltip("Enfoncé de plus que ça dans un solide par une plateforme, le fantôme est écrasé.")]
+        public float profondeurEcrasement = 2f * Px;
+
+        [Header("Mort")]
+        [Tooltip("Arrêt sur image à la mort (temps réel, en secondes).")]
+        public float arretSurImage = 0.12f;
+        [Tooltip("Attente avant de réapparaître, après l'arrêt sur image.")]
+        public float attenteReapparition = 0.45f;
+        [Tooltip("Son centre plus bas que le bas des limites de la caméra, moins ça (en cases), le fantôme meurt.")]
+        public float margeChute = 24f * Px;
+
         [Header("Collision")]
         [Tooltip("Boîte du fantôme, en cases (10 × 14 px dans Godot).")]
         public Vector2 taille = new Vector2(10f * Px, 14f * Px);
@@ -92,7 +117,18 @@ namespace INYS.Joueur
         public int Dashes { get; private set; }
         public bool AuSol { get; private set; }
 
-        public event Action Saute, Atterrit, Dashe;
+        public event Action Saute, Atterrit, Dashe, Meurt, Reapparait;
+
+        /// <summary>Mort, en attendant de réapparaître.</summary>
+        public bool Mort { get; private set; }
+        /// <summary>Morts dans cette scène.</summary>
+        public int Morts { get; private set; }
+        /// <summary>Centre de la boîte du fantôme quand il réapparaît (départ, puis dernière bougie).</summary>
+        public Vector2 PointDeReapparition { get; set; }
+        /// <summary>Regard des yeux subi, de 0 à 1 : plein, il tue.</summary>
+        public float Exposition { get; private set; }
+        /// <summary>Plateforme mobile sous le fantôme (null sinon).</summary>
+        public Plateforme PlateformeSous { get; private set; }
 
         /// <summary>Boîte du fantôme dans le monde (X/Y).</summary>
         public Rect Boite => new Rect((Vector2)transform.position - taille * 0.5f, taille);
@@ -102,6 +138,24 @@ namespace INYS.Joueur
         Vector2 dirDash;
         Vector3 echelle = Vector3.one;
         Vector3 echelleVisuel = Vector3.one;
+
+        // Zones traversées à cette image
+        Vector2 vent;
+        ZeroGravite zeroG;
+        // Élan gardé d'une plateforme quittée, jusqu'à toucher le sol ou un mur
+        Vector2 elan;
+        Vector3 dernierePosPlateforme;
+        bool solPlein = true, contreMur, departFixe;
+        Vector2 ancre;
+        Coroutine reapparition;
+
+        Vent[] vents = Array.Empty<Vent>();
+        ZeroGravite[] zonesZeroG = Array.Empty<ZeroGravite>();
+        Ressort[] ressorts = Array.Empty<Ressort>();
+        Maree[] marees = Array.Empty<Maree>();
+        Oeil[] yeux = Array.Empty<Oeil>();
+        CameraFantome cameraNiveau;
+        readonly RaycastHit[] touches = new RaycastHit[16];
 
         void Awake()
         {
@@ -123,6 +177,24 @@ namespace INYS.Joueur
             interagir.Enable();
             LienFantome.Present = true;
             LienFantome.Mort = false;
+            LienFantome.ABouge = false;
+            LienFantome.Visuel = visuel;
+            LienFantome.Boite = Boite;
+            LienFantome.Tuer = Mourir;
+            LienFantome.RechargerDash = RechargerDash;
+            LienFantome.Propulser = Projeter;
+            LienFantome.AllumerBougie = p => PointDeReapparition = p;
+        }
+
+        void Start()
+        {
+            // Les éléments d'un niveau ne bougent pas : on les cherche une fois
+            vents = FindObjectsByType<Vent>(FindObjectsSortMode.None);
+            zonesZeroG = FindObjectsByType<ZeroGravite>(FindObjectsSortMode.None);
+            ressorts = FindObjectsByType<Ressort>(FindObjectsSortMode.None);
+            marees = FindObjectsByType<Maree>(FindObjectsSortMode.None);
+            yeux = FindObjectsByType<Oeil>(FindObjectsSortMode.None);
+            cameraNiveau = FindFirstObjectByType<CameraFantome>();
         }
 
         void OnDisable()
@@ -135,7 +207,17 @@ namespace INYS.Joueur
             {
                 Courant = null;
                 LienFantome.Present = false;
+                LienFantome.Tuer = null;
+                LienFantome.RechargerDash = null;
+                LienFantome.Propulser = null;
+                LienFantome.AllumerBougie = null;
             }
+            if (reapparition != null)
+            {
+                reapparition = null;
+                Time.timeScale = 1f;
+            }
+            QuitterPlateforme();
         }
 
         /// <summary>Touches de Godot (controls.gd). Les lettres sont des touches physiques :
@@ -181,6 +263,9 @@ namespace INYS.Joueur
             sauteEnCours = false;
             AuSol = false;
             Dashes = dashes;
+            elan = Vector2.zero;
+            QuitterPlateforme();
+            LienFantome.Boite = Boite;
         }
 
         /// <summary>Cache ou montre le visuel et la lueur.</summary>
@@ -196,11 +281,28 @@ namespace INYS.Joueur
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 1f / 30f);
-            if (Controle && !Transition.EnCours) Physique(dt);
+            if (!departFixe)
+            {
+                // Le point de départ, une fois le fantôme posé par la scène
+                departFixe = true;
+                PointDeReapparition = transform.position;
+                ancre = transform.position;
+                LienFantome.Bougie = PointDeReapparition;
+            }
+            bool actif = Controle && !Transition.EnCours && !Mort;
+            if (actif)
+            {
+                SuivrePlateforme();
+                if (!Mort) Physique(dt);
+                if (!Mort) Dangers(dt);
+            }
             Visuel(dt);
             LienFantome.Boite = Boite;
-            LienFantome.Brille = Dashes > 0 || dashRestant > 0f;
-            if (Vitesse.sqrMagnitude > 0.01f) LienFantome.ABouge = true;
+            LienFantome.AuSol = AuSol;
+            LienFantome.Regard = Regard;
+            // Comme dans Godot : le fantôme brille tant que son dash est disponible (ou mort)
+            LienFantome.Brille = Mort || Dashes > 0;
+            if (!Mort && Vector2.Distance(transform.position, ancre) > 2f * Px) LienFantome.ABouge = true;
         }
 
         void Physique(float dt)
@@ -222,14 +324,18 @@ namespace INYS.Joueur
             }
 
             LireAxes(out float ix, out float iy);
+            Zones();
             bool sol = AuSol;
 
             if (sol)
             {
                 coyoteRestant = coyote;
-                if (dashRestant <= 0f) Dashes = dashes;
+                // Un bloc d'ombre porte le fantôme mais ne lui rend pas son dash
+                if (dashRestant <= 0f && solPlein) Dashes = dashes;
             }
             else coyoteRestant -= dt;
+            // Zéro gravité : le dash revient dès qu'il est fini, même en l'air
+            if (zeroG != null && zeroG.rechargeDash && dashRestant <= 0f) Dashes = dashes;
 
             if (saut.WasPressedThisFrame()) tampon = tamponSaut;
             else tampon -= dt;
@@ -251,7 +357,11 @@ namespace INYS.Joueur
             if (verrou <= 0f)
             {
                 float accel = sol ? (ix != 0f ? accelSol : freinSol) : (ix != 0f ? accelAir : freinAir);
-                float cible = ix * vitesseCourse;
+                // Vent de côté : la vitesse visée glisse dans son sens (on avance à peine contre lui)
+                float cible = ix * vitesseCourse + vent.x * Vent.CoteNormal;
+                // En l'air, l'élan d'une plateforme quittée s'ajoute : on file avec elle sans pousser
+                if (!sol) cible += elan.x;
+                if (vent.x != 0f && ix == 0f) accel = accelVentCote;
                 // On garde l'élan d'un dash si on pousse dans le même sens
                 if (cible != 0f && Mathf.Abs(v.x) > Mathf.Abs(cible) && Mathf.Sign(v.x) == Mathf.Sign(cible))
                     accel = freinSurvitesse;
@@ -266,7 +376,23 @@ namespace INYS.Joueur
             if (Mathf.Abs(v.y) < seuilApex && saut.IsPressed()) g *= multApex;
             float chute = iy < 0f ? chuteRapide : chuteMax;
             if (mur != 0 && ix != 0f && (ix > 0f ? 1 : -1) == mur && v.y < 0f) chute = glissadeMur;
-            v.y = Mathf.MoveTowards(v.y, -chute, g * dt);
+            if (vent.y > 0f)
+            {
+                // Courant d'air : on monte, sans couper le saut
+                v.y = Mathf.MoveTowards(v.y, Vent.MonteeNormale * vent.y, accelVent * dt);
+                sauteEnCours = false;
+            }
+            else if (vent.y < 0f)
+            {
+                // Vent vers le bas : il plaque le fantôme, plus vite qu'une chute
+                v.y = Mathf.MoveTowards(v.y, Vent.DescenteNormale * vent.y, accelVent * dt);
+                sauteEnCours = false;
+            }
+            else if (zeroG != null)
+                // Zéro gravité : on flotte sur son élan, qui s'éteint doucement
+                v.y = Mathf.MoveTowards(v.y, 0f, zeroG.freinage * dt);
+            else
+                v.y = Mathf.MoveTowards(v.y, -chute, g * dt);
 
             // Saut variable : relâcher coupe la montée
             if (sauteEnCours && v.y > 0f && !saut.IsPressed())
@@ -295,6 +421,7 @@ namespace INYS.Joueur
 
         void DebutDash(float ix, float iy)
         {
+            elan = Vector2.zero;
             var dir = new Vector2(ix, iy);
             if (dir == Vector2.zero) dir = new Vector2(Regard, 0f);
             dirDash = dir.normalized;
@@ -343,6 +470,7 @@ namespace INYS.Joueur
 
         void SautMural(int mur)
         {
+            elan = Vector2.zero;
             Vitesse = new Vector2(-mur * sautMuralX, sautMuralY);
             verrou = verrouMural;
             Regard = -mur;
@@ -358,11 +486,16 @@ namespace INYS.Joueur
         {
             Vector2 d = Vitesse * dt;
             bool etaitAuSol = AuSol;
+            contreMur = false;
 
             if (d.x != 0f)
             {
                 float s = Mathf.Sign(d.x);
-                if (Balayer(new Vector3(s, 0f, 0f), Mathf.Abs(d.x), out float fait, out _)) Vitesse.x = 0f;
+                if (Balayer(new Vector3(s, 0f, 0f), Mathf.Abs(d.x), out float fait, out _))
+                {
+                    Vitesse.x = 0f;
+                    contreMur = true;
+                }
                 transform.position += new Vector3(s * fait, 0f, 0f);
             }
             if (d.y != 0f)
@@ -377,6 +510,9 @@ namespace INYS.Joueur
             }
 
             AuSol = Vitesse.y <= 0f && Balayer(Vector3.down, Peau, out _, out RaycastHit sol) && sol.normal.y > 0.7f;
+            LireSol();
+
+            if (AuSol || contreMur) elan = Vector2.zero;
             if (AuSol && !etaitAuSol)
             {
                 Etirer(new Vector2(1.35f, 0.7f));
@@ -384,18 +520,155 @@ namespace INYS.Joueur
             }
         }
 
+        /// <summary>
+        /// Ce qu'il y a sous le fantôme : du sol « plein » (pas seulement des blocs d'ombre) et une
+        /// plateforme mobile. En quittant une plateforme sans être posé ailleurs, il garde son élan
+        /// (vers le haut, elle s'ajoute aussi au saut).
+        /// </summary>
+        void LireSol()
+        {
+            Plateforme sous = null;
+            solPlein = false;
+            if (AuSol)
+            {
+                int n = Touches(Vector3.down, Peau);
+                for (int i = 0; i < n; i++)
+                {
+                    RaycastHit h = touches[i];
+                    if (h.normal.y <= 0.7f) continue;
+                    var bloc = h.collider.GetComponentInParent<BlocLumiereOmbre>();
+                    if (bloc == null || bloc.mode != BlocLumiereOmbre.Mode.Ombre) solPlein = true;
+                    if (sous == null) sous = h.collider.GetComponentInParent<Plateforme>();
+                }
+            }
+            if (PlateformeSous != null && sous == null && !AuSol)
+            {
+                Vector2 m = PlateformeSous.Mouvement;
+                elan = new Vector2(m.x, 0f);
+                Vitesse.x += m.x;
+                if (m.y > 0f) Vitesse.y += m.y;
+            }
+            if (sous != PlateformeSous)
+            {
+                QuitterPlateforme();
+                PlateformeSous = sous;
+                if (sous != null)
+                {
+                    sous.FantomeDessus = true;
+                    dernierePosPlateforme = sous.Corps != null ? sous.Corps.position : sous.transform.position;
+                }
+            }
+        }
+
+        void QuitterPlateforme()
+        {
+            if (PlateformeSous != null) PlateformeSous.FantomeDessus = false;
+            PlateformeSous = null;
+        }
+
+        /// <summary>
+        /// Porté par la plateforme sous lui : le fantôme la suit (sans traverser les murs). Puis les
+        /// plateformes qui le poussent l'écartent ; coincé contre un solide, il est écrasé.
+        /// </summary>
+        void SuivrePlateforme()
+        {
+            if (PlateformeSous != null && PlateformeSous.Corps != null)
+            {
+                Vector3 p = PlateformeSous.Corps.position;
+                Vector3 d = p - dernierePosPlateforme;
+                dernierePosPlateforme = p;
+                if (d.x != 0f)
+                {
+                    float s = Mathf.Sign(d.x);
+                    Balayer(new Vector3(s, 0f, 0f), Mathf.Abs(d.x), out float fait, out _);
+                    transform.position += new Vector3(s * fait, 0f, 0f);
+                }
+                if (d.y != 0f)
+                {
+                    float s = Mathf.Sign(d.y);
+                    Balayer(new Vector3(0f, s, 0f), Mathf.Abs(d.y), out float fait, out _);
+                    transform.position += new Vector3(0f, s * fait, 0f);
+                }
+            }
+            Ecarter();
+        }
+
+        void Ecarter()
+        {
+            bool touchePlateforme = false;
+            var demi = new Vector3(taille.x * 0.5f, taille.y * 0.5f, 0.25f);
+            foreach (Collider c in Physics.OverlapBox(transform.position, demi - new Vector3(Peau, Peau, 0f) * 0.5f,
+                                                      Quaternion.identity, solides, QueryTriggerInteraction.Ignore))
+            {
+                if (c.GetComponentInParent<Plateforme>() == null) continue;
+                touchePlateforme = true;
+                // On sort de la plateforme par le côté le moins enfoncé
+                Bounds b = c.bounds;
+                Rect r = Boite;
+                float gauche = r.xMax - b.min.x, droite = b.max.x - r.xMin;
+                float bas = r.yMax - b.min.y, haut = b.max.y - r.yMin;
+                float m = Mathf.Min(Mathf.Min(gauche, droite), Mathf.Min(bas, haut));
+                Vector3 sortie = m == gauche ? Vector3.left * (gauche + Peau)
+                    : m == droite ? Vector3.right * (droite + Peau)
+                    : m == bas ? Vector3.down * (bas + Peau)
+                    : Vector3.up * (haut + Peau);
+                transform.position += sortie;
+            }
+            if (!touchePlateforme) return;
+            // Enfoncé dans un solide au-delà du jeu laissé aux coins : écrasé
+            var serre = demi - new Vector3(profondeurEcrasement, profondeurEcrasement, 0f);
+            foreach (Collider c in Physics.OverlapBox(transform.position, serre, Quaternion.identity, solides, QueryTriggerInteraction.Ignore))
+                if (!EstPontTraversable(c, Vector3.zero))
+                {
+                    Mourir();
+                    return;
+                }
+        }
+
         /// <summary>Avance la boîte dans une direction ; vrai si un solide l'arrête.</summary>
         bool Balayer(Vector3 dir, float distance, out float fait, out RaycastHit hit)
         {
+            int n = Touches(dir, distance);
+            hit = default;
+            bool touche = false;
+            for (int i = 0; i < n; i++)
+                if (!touche || touches[i].distance < hit.distance)
+                {
+                    hit = touches[i];
+                    touche = true;
+                }
+            fait = touche ? Mathf.Max(0f, hit.distance - Peau) : distance;
+            return touche;
+        }
+
+        /// <summary>
+        /// Les solides rencontrés en balayant la boîte, rangés au début de « touches ». Comme avec
+        /// un seul BoxCast, ce que la boîte recoupe déjà au départ ne compte pas, ni un pont qu'on
+        /// traverse par le bas.
+        /// </summary>
+        int Touches(Vector3 dir, float distance)
+        {
             var demi = new Vector3(taille.x * 0.5f - Peau, taille.y * 0.5f - Peau, 0.25f);
-            if (Physics.BoxCast(transform.position, demi, dir, out hit, Quaternion.identity, distance + Peau,
-                                solides, QueryTriggerInteraction.Ignore))
+            int n = Physics.BoxCastNonAlloc(transform.position, demi, dir, touches, Quaternion.identity, distance + Peau,
+                                            solides, QueryTriggerInteraction.Ignore);
+            int k = 0;
+            for (int i = 0; i < n; i++)
             {
-                fait = Mathf.Max(0f, hit.distance - Peau);
-                return true;
+                RaycastHit h = touches[i];
+                if (h.distance <= 0f && h.point == Vector3.zero) continue;
+                if (EstPontTraversable(h.collider, dir)) continue;
+                touches[k++] = h;
             }
-            fait = distance;
-            return false;
+            return k;
+        }
+
+        /// <summary>Un pont (PontSensUnique) ne porte que ce qui tombe dessus par le haut.</summary>
+        bool EstPontTraversable(Collider c, Vector3 dir)
+        {
+            var pont = c.GetComponent<INYS.Tuiles.PontSensUnique>();
+            if (pont == null || pont.planche != c) return false;
+            if (dir != Vector3.down) return true;
+            return transform.position.y - taille.y * 0.5f < c.bounds.max.y - pont.marge;
         }
 
         /// <summary>Seule une paroi verticale compte comme mur.</summary>
@@ -404,6 +677,169 @@ namespace INYS.Joueur
             if (Balayer(Vector3.right, detectionMur, out _, out RaycastHit d) && Mathf.Abs(d.normal.x) > 0.9f) return 1;
             if (Balayer(Vector3.left, detectionMur, out _, out RaycastHit g) && Mathf.Abs(g.normal.x) > 0.9f) return -1;
             return 0;
+        }
+
+        // ------------------------------------------------------------ éléments
+
+        /// <summary>Vents et zéro gravité où se trouve le fantôme ; ressorts qu'il touche.</summary>
+        void Zones()
+        {
+            Rect r = Boite;
+            // Somme des vents selon leur force (haut et bas s'annulent, comme gauche et droite) ;
+            // deux vents du même sens ne s'additionnent pas
+            float haut = 0f, bas = 0f, gauche = 0f, droite = 0f;
+            foreach (Vent v in vents)
+            {
+                if (v == null || !v.isActiveAndEnabled || !Dans(v, v.taille, r)) continue;
+                switch (v.direction)
+                {
+                    case Vent.Sens.Haut: haut = Mathf.Max(haut, v.force); break;
+                    case Vent.Sens.Bas: bas = Mathf.Max(bas, v.force); break;
+                    case Vent.Sens.Gauche: gauche = Mathf.Max(gauche, v.force); break;
+                    default: droite = Mathf.Max(droite, v.force); break;
+                }
+            }
+            vent = new Vector2(droite - gauche, haut - bas);
+
+            zeroG = null;
+            foreach (ZeroGravite z in zonesZeroG)
+                if (z != null && z.isActiveAndEnabled && Dans(z, z.taille, r)) zeroG = z;
+
+            foreach (Ressort res in ressorts)
+            {
+                if (res == null || !res.isActiveAndEnabled) continue;
+                Rect zone = Ressort.Detection;
+                zone.position += (Vector2)res.transform.position;
+                // Pas quand on monte déjà vite (comme dans Godot)
+                if (!zone.Overlaps(r) || Vitesse.y > 50f * Px) continue;
+                Lancer(new Vector2(Vitesse.x, res.force));
+                res.Detendre();
+            }
+        }
+
+        static bool Dans(Component e, Vector2Int cases, Rect boite)
+        {
+            var zone = new Rect((Vector2)e.transform.position, new Vector2(Mathf.Max(1, cases.x), Mathf.Max(1, cases.y)));
+            return zone.Overlaps(boite);
+        }
+
+        /// <summary>Marée, regard des yeux, chute hors du niveau.</summary>
+        void Dangers(float dt)
+        {
+            Rect r = Boite;
+            foreach (Maree m in marees)
+                if (m != null && m.isActiveAndEnabled && r.yMin < m.Niveau - 3f * Px)
+                {
+                    Mourir();
+                    return;
+                }
+
+            bool vu = false;
+            foreach (Oeil o in yeux)
+                if (o != null && o.isActiveAndEnabled && o.Voit(r.center))
+                {
+                    vu = true;
+                    break;
+                }
+            if (vu)
+            {
+                Exposition += dt / Oeil.TempsExposition;
+                if (Exposition >= 1f)
+                {
+                    Exposition = 0f;
+                    Mourir();
+                    return;
+                }
+            }
+            else Exposition = Mathf.Max(Exposition - dt * Oeil.Recuperation / Oeil.TempsExposition, 0f);
+
+            // Comme dans Godot : le centre du fantôme passe sous le bas de la salle, plus la marge
+            if (cameraNiveau != null && cameraNiveau.limiter && r.center.y < cameraNiveau.limites.yMin - margeChute)
+                Mourir();
+        }
+
+        /// <summary>Rend le dash (cristaux) ; vrai s'il manquait.</summary>
+        public bool RechargerDash()
+        {
+            if (Mort || Dashes >= dashes) return false;
+            Dashes = dashes;
+            return true;
+        }
+
+        /// <summary>Propulsion par un ressort : rend le dash et annule le dash en cours.</summary>
+        public void Lancer(Vector2 v)
+        {
+            elan = Vector2.zero;
+            QuitterPlateforme();
+            Vitesse = v;
+            Dashes = dashes;
+            dashRestant = 0f;
+            dashEnAttente = false;
+            gel = 0f;
+            coyoteRestant = 0f;
+            tampon = 0f;
+            sauteEnCours = false;
+            AuSol = false;
+            Etirer(new Vector2(0.65f, 1.4f));
+        }
+
+        /// <summary>
+        /// Lancé par une plateforme mobile rapide qui s'arrête net : le fantôme garde sa vitesse et
+        /// file avec, comme s'il l'avait quittée en pleine course. Le dash n'est pas rendu.
+        /// </summary>
+        public void Projeter(Vector2 v)
+        {
+            if (Mort || dashRestant > 0f) return;
+            v.y = Mathf.Max(v.y, bondPropulsion);
+            Vitesse = v;
+            elan = new Vector2(v.x, 0f);
+            QuitterPlateforme();
+            sauteEnCours = false;
+            AuSol = false;
+            Etirer(new Vector2(0.75f, 1.3f));
+        }
+
+        // ------------------------------------------------------------ mort
+
+        /// <summary>Le fantôme meurt, puis réapparaît à la dernière bougie.</summary>
+        public void Mourir()
+        {
+            if (Mort || !isActiveAndEnabled) return;
+            Mort = true;
+            Morts++;
+            LienFantome.Mort = true;
+            Vitesse = Vector2.zero;
+            elan = Vector2.zero;
+            Exposition = 0f;
+            QuitterPlateforme();
+            Meurt?.Invoke();
+            reapparition = StartCoroutine(Reapparaitre());
+        }
+
+        IEnumerator Reapparaitre()
+        {
+            // Arrêt sur image : le fantôme reste visible un instant, un peu gonflé, puis disparaît
+            if (visuel != null) Etirer(new Vector2(1.25f, 1.25f));
+            float echelle = Time.timeScale;
+            Time.timeScale = 0.02f;
+            yield return new WaitForSecondsRealtime(arretSurImage);
+            Time.timeScale = echelle;
+            Cacher(true);
+            yield return new WaitForSeconds(attenteReapparition);
+
+            // Tout revient comme à la dernière bougie
+            LienFantome.Bougie = PointDeReapparition;
+            LienFantome.ABouge = false;
+            LienFantome.SignalerMort();
+            Placer(new Vector3(PointDeReapparition.x, PointDeReapparition.y, transform.position.z));
+            ancre = PointDeReapparition;
+            gel = 0f;
+            Cacher(false);
+            Etirer(new Vector2(0.6f, 1.4f));
+            Mort = false;
+            LienFantome.Mort = false;
+            reapparition = null;
+            Reapparait?.Invoke();
         }
 
         // ------------------------------------------------------------ visuel

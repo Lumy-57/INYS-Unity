@@ -57,6 +57,8 @@ namespace INYS.Elements
         [System.NonSerialized] public bool FantomeDessus;
         /// <summary>Vitesse de la dernière image, en cases/s : le fantôme la garde en la quittant.</summary>
         public Vector2 Mouvement { get; private set; }
+        /// <summary>La partie qui bouge (enfant « Corps ») : le fantôme posé dessus la suit.</summary>
+        public Transform Corps => corps;
 
         Transform corps;
         Rigidbody rb;

@@ -40,6 +40,10 @@ namespace INYS.Tuiles.Editeur
             var cristal = Materiau("Cristal", new Color(0.95f, 0.97f, 1f), lisse: 0.9f, emission: new Color(0.6f, 0.65f, 0.7f));
             var etincelle = Materiau("Etincelle", new Color(1f, 0.98f, 0.9f), emission: new Color(1.5f, 1.4f, 1.2f));
             var pont = Materiau("Pont", new Color(0.5f, 0.5f, 0.5f));
+            // Fausse paroi découverte : même couleur que le mur, mais transparente
+            var murDecouvert = Materiau("MurDecouvert", new Color(0.12f, 0.12f, 0.13f, 1f), transparent: true);
+            var cire = Materiau("Bougie", new Color(0.85f, 0.85f, 0.82f));
+            var flamme = Materiau("Flamme", new Color(1f, 0.95f, 0.8f), emission: new Color(2f, 1.7f, 1.1f));
 
             // Maillages
             var maillagePics = Maillage("Pics", MaillagePics());
@@ -50,18 +54,19 @@ namespace INYS.Tuiles.Editeur
             var tuiles = new List<(string nom, GameObject prefab)>
             {
                 ("Mur", PrefabBloc("Mur", mur, solide: true)),
-                ("FausseParoi", PrefabBloc("FausseParoi", mur, solide: false)),
+                ("FausseParoi", PrefabFausseParoi("FausseParoi", mur, murDecouvert)),
                 ("Miroir", PrefabBloc("Miroir", vitre, solide: true)),
                 ("PicsHaut", PrefabPics("PicsHaut", maillagePics, pics, 0f)),
                 ("PicsBas", PrefabPics("PicsBas", maillagePics, pics, 180f)),
                 ("PicsGauche", PrefabPics("PicsGauche", maillagePics, pics, 90f)),
                 ("PicsDroite", PrefabPics("PicsDroite", maillagePics, pics, -90f)),
-                ("Sablier", PrefabObjet("Sablier", maillageSablier, sablier, 0.5f)),
-                ("Cristal", PrefabObjet("Cristal", maillageCristal, cristal, 9 * Px)),
-                ("Etincelle", PrefabObjet("Etincelle", maillageEtincelle, etincelle, 7 * Px)),
+                ("Sablier", PrefabObjet<Sablier>("Sablier", maillageSablier, sablier, 0.5f)),
+                ("Cristal", PrefabObjet<Cristal>("Cristal", maillageCristal, cristal, 9 * Px)),
+                ("Etincelle", PrefabObjet<Etincelle>("Etincelle", maillageEtincelle, etincelle, 7 * Px)),
+                ("Bougie", PrefabBougie(cire, flamme)),
                 ("Pont", PrefabPont(pont)),
                 ("MurInvisible", PrefabMurInvisible()),
-                ("SortieSecrete", PrefabBloc("SortieSecrete", mur, solide: false)),
+                ("SortieSecrete", PrefabFausseParoi("SortieSecrete", mur, murDecouvert)),
             };
 
             foreach (var (nom, prefab) in tuiles)
@@ -96,7 +101,7 @@ namespace INYS.Tuiles.Editeur
 
         // Bloc plein d'une case. Non solide = trigger (fausse paroi, sortie secrète) pour que le jeu
         // puisse savoir qu'on est dedans.
-        static GameObject PrefabBloc(string nom, Material mat, bool solide)
+        static GameObject PrefabBloc(string nom, Material mat, bool solide, System.Action<GameObject> finir = null)
         {
             var racine = new GameObject(nom);
             var visuel = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -111,6 +116,7 @@ namespace INYS.Tuiles.Editeur
             var boite = racine.AddComponent<BoxCollider>();
             boite.size = new Vector3(1f, 1f, Profondeur);
             boite.isTrigger = !solide;
+            finir?.Invoke(racine);
             return Enregistrer(racine);
         }
 
@@ -132,11 +138,72 @@ namespace INYS.Tuiles.Editeur
             zone.isTrigger = true;
             zone.size = new Vector3(10 * Px, 7 * Px, Profondeur);
             zone.center = new Vector3(0f, -0.5f + 3.5f * Px, 0f);
+            racine.AddComponent<Pics>();
             return Enregistrer(racine);
         }
 
-        // Objet à toucher (sablier, cristal, étincelle) : visuel au centre + sphère trigger.
-        static GameObject PrefabObjet(string nom, Mesh maillage, Material mat, float rayon)
+        // Fausse paroi (et sortie secrète) : un bloc de mur traversable qui s'efface une fois découvert.
+        static GameObject PrefabFausseParoi(string nom, Material mat, Material decouvert)
+        {
+            return PrefabBloc(nom, mat, solide: false, racine =>
+            {
+                var f = racine.AddComponent<FausseParoi>();
+                f.materiauDecouvert = decouvert;
+                f.rendu = racine.transform.Find("Visuel").GetComponent<MeshRenderer>();
+            });
+        }
+
+        // Bougie (point de réapparition) : une chandelle posée au bas de la case, une flamme et une
+        // lumière qui s'allument quand le fantôme la touche.
+        static GameObject PrefabBougie(Material cire, Material feu)
+        {
+            var racine = new GameObject("Bougie");
+            var chandelle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            chandelle.name = "Visuel";
+            Object.DestroyImmediate(chandelle.GetComponent<Collider>());
+            chandelle.transform.SetParent(racine.transform, false);
+            // 6 × 10 px, posée sur un socle de 2 px (dessin de Godot)
+            chandelle.transform.localPosition = new Vector3(0f, -0.5f + 7 * Px, 0f);
+            chandelle.transform.localScale = new Vector3(6 * Px, 5 * Px, 6 * Px);
+            chandelle.GetComponent<MeshRenderer>().sharedMaterial = cire;
+
+            var socle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            socle.name = "Socle";
+            Object.DestroyImmediate(socle.GetComponent<Collider>());
+            socle.transform.SetParent(racine.transform, false);
+            socle.transform.localPosition = new Vector3(0f, -0.5f + 1 * Px, 0f);
+            socle.transform.localScale = new Vector3(10 * Px, 1 * Px, 10 * Px);
+            socle.GetComponent<MeshRenderer>().sharedMaterial = cire;
+
+            var flamme = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            flamme.name = "Flamme";
+            Object.DestroyImmediate(flamme.GetComponent<Collider>());
+            flamme.transform.SetParent(racine.transform, false);
+            flamme.transform.localPosition = new Vector3(0f, -0.5f + 15 * Px, 0f);
+            flamme.transform.localScale = new Vector3(3 * Px, 5 * Px, 3 * Px);
+            var rf = flamme.GetComponent<MeshRenderer>();
+            rf.sharedMaterial = feu;
+            rf.shadowCastingMode = ShadowCastingMode.Off;
+
+            var lg = new GameObject("Lumiere");
+            lg.transform.SetParent(racine.transform, false);
+            lg.transform.localPosition = new Vector3(0f, -0.5f + 16 * Px, -0.6f);
+            var l = lg.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.9f, 0.75f);
+            l.range = 4f;
+            l.intensity = 0.3f;
+            l.shadows = LightShadows.None;
+
+            var b = racine.AddComponent<Bougie>();
+            b.flamme = flamme.transform;
+            b.lumiere = l;
+            return Enregistrer(racine);
+        }
+
+        // Objet à toucher (sablier, cristal, étincelle) : visuel au centre + sphère trigger, et le
+        // script qui le fait réagir au fantôme.
+        static GameObject PrefabObjet<T>(string nom, Mesh maillage, Material mat, float rayon) where T : Component
         {
             var racine = new GameObject(nom);
             var visuel = new GameObject("Visuel");
@@ -147,6 +214,7 @@ namespace INYS.Tuiles.Editeur
             var zone = racine.AddComponent<SphereCollider>();
             zone.isTrigger = true;
             zone.radius = rayon;
+            racine.AddComponent<T>();
             return Enregistrer(racine);
         }
 
