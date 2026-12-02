@@ -116,6 +116,10 @@ namespace INYS.Joueur
         public int Regard { get; set; } = 1;
         public int Dashes { get; private set; }
         public bool AuSol { get; private set; }
+        /// <summary>Glisse le long d'un mur (en l'air, poussé contre lui, en descente).</summary>
+        public bool Glisse { get; private set; }
+        /// <summary>Vrai pendant un dash, gel du début compris.</summary>
+        public bool EnDash => gel > 0f || dashRestant > 0f;
 
         public event Action Saute, Atterrit, Dashe, Meurt, Reapparait;
 
@@ -262,6 +266,7 @@ namespace INYS.Joueur
             tampon = 0f;
             sauteEnCours = false;
             AuSol = false;
+            Glisse = false;
             Dashes = dashes;
             elan = Vector2.zero;
             QuitterPlateforme();
@@ -375,7 +380,8 @@ namespace INYS.Joueur
             float g = gravite;
             if (Mathf.Abs(v.y) < seuilApex && saut.IsPressed()) g *= multApex;
             float chute = iy < 0f ? chuteRapide : chuteMax;
-            if (mur != 0 && ix != 0f && (ix > 0f ? 1 : -1) == mur && v.y < 0f) chute = glissadeMur;
+            Glisse = mur != 0 && ix != 0f && (ix > 0f ? 1 : -1) == mur && v.y < 0f;
+            if (Glisse) chute = glissadeMur;
             if (vent.y > 0f)
             {
                 // Courant d'air : on monte, sans couper le saut
