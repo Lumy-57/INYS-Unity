@@ -54,7 +54,7 @@ namespace INYS.Niveaux.Edition
                 nom = "Braises",
                 origine = new Vector2Int(-1, -28),
                 limites = new Rect(0f, -26f, 56f, 47f),
-                carte = new[]
+                carte = new string[]
                 {
                     ".########################################################",
                     ".########################################################",
@@ -106,16 +106,16 @@ namespace INYS.Niveaux.Edition
                     ".########......###########################.......u#######",
                     ".########......###########################........#######",
                 },
-                plateformes = new[]
+                plateformes = new PlateformeGodot[]
                 {
                     new PlateformeGodot { position = new Vector2(528f, -176f), taille = new Vector2Int(3, 1), course = new Vector2Int(-1, -5), pause = 0.4f, depart = 0f, declenchement = 1, propulsion = 150f, montrerTrace = true, resetMort = false, sansRetour = false, vitesse = 205f, acceleration = 2, memeRetour = false, vitesseRetour = 60f, accelerationRetour = 0 },
                     new PlateformeGodot { position = new Vector2(240f, -176f), taille = new Vector2Int(3, 1), course = new Vector2Int(-5, -5), pause = 0.4f, depart = 0f, declenchement = 1, propulsion = 400f, montrerTrace = true, resetMort = false, sansRetour = false, vitesse = 400f, acceleration = 2, memeRetour = false, vitesseRetour = 60f, accelerationRetour = 0 },
                 },
-                sorties = new[]
+                sorties = new SortieGodot[]
                 {
                     new SortieGodot { position = new Vector2(0f, -336f), couchee = false, largeur = 5 },
                 },
-                indices = new[]
+                indices = new IndiceGodot[]
                 {
                 },
             },
@@ -124,7 +124,7 @@ namespace INYS.Niveaux.Edition
                 nom = "Cendres",
                 origine = new Vector2Int(65, -162),
                 limites = new Rect(65f, -147f, 37f, 174f),
-                carte = new[]
+                carte = new string[]
                 {
                     "##################..#################.",
                     "##################..#################.",
@@ -316,15 +316,15 @@ namespace INYS.Niveaux.Edition
                     "###################...###############.",
                     "###################...###############.",
                 },
-                plateformes = new[]
+                plateformes = new PlateformeGodot[]
                 {
                     new PlateformeGodot { position = new Vector2(1248f, 288f), taille = new Vector2Int(11, 1), course = new Vector2Int(0, -200), pause = 0.4f, depart = 0f, declenchement = 1, propulsion = 150f, montrerTrace = false, resetMort = true, sansRetour = false, vitesse = 100f, acceleration = 2, memeRetour = true, vitesseRetour = 60f, accelerationRetour = 0 },
                 },
-                sorties = new[]
+                sorties = new SortieGodot[]
                 {
                     new SortieGodot { position = new Vector2(1328f, -2592f), couchee = true, largeur = 2 },
                 },
-                indices = new[]
+                indices = new IndiceGodot[]
                 {
                     new IndiceGodot { position = new Vector2(1541f, 99f), texte = "Tout en haut, la sortie" },
                 },
@@ -334,7 +334,7 @@ namespace INYS.Niveaux.Edition
                 nom = "Murets",
                 origine = new Vector2Int(0, -2),
                 limites = new Rect(0f, -2f, 65f, 26f),
-                carte = new[]
+                carte = new string[]
                 {
                     "#################################################################",
                     "#################################################################",
@@ -363,14 +363,14 @@ namespace INYS.Niveaux.Edition
                     "##...#########...################################################",
                     "##...#########...################################################",
                 },
-                plateformes = new[]
+                plateformes = new PlateformeGodot[]
                 {
                 },
-                sorties = new[]
+                sorties = new SortieGodot[]
                 {
                     new SortieGodot { position = new Vector2(1024f, 272f), couchee = false, largeur = 4 },
                 },
-                indices = new[]
+                indices = new IndiceGodot[]
                 {
                 },
             },
@@ -379,7 +379,7 @@ namespace INYS.Niveaux.Edition
                 nom = "Éveil",
                 origine = new Vector2Int(-1, -18),
                 limites = new Rect(0f, -18f, 60f, 41f),
-                carte = new[]
+                carte = new string[]
                 {
                     ".r....rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
                     ".r.......rrrrr...vv......mrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
@@ -423,14 +423,14 @@ namespace INYS.Niveaux.Edition
                     ".rrrrrrrrrr...rrrrr>....rrrrrrrrrrrrrrrrrrrrrrr...rrrrrrrrrrr",
                     ".rrrrrrrrrr..<rrrrrf....rrrrrrrrrrrrrrrrrrrrrrr...rrrrrrrrrrr",
                 },
-                plateformes = new[]
+                plateformes = new PlateformeGodot[]
                 {
                 },
-                sorties = new[]
+                sorties = new SortieGodot[]
                 {
                     new SortieGodot { position = new Vector2(16f, -288f), couchee = true, largeur = 4 },
                 },
-                indices = new[]
+                indices = new IndiceGodot[]
                 {
                     new IndiceGodot { position = new Vector2(72f, 285f), texte = "{left} · {right} : bouger" },
                     new IndiceGodot { position = new Vector2(71f, 290f), texte = "{jump} : sauter (maintiens pour sauter plus haut)" },
@@ -443,7 +443,7 @@ namespace INYS.Niveaux.Edition
                 nom = "Souffle",
                 origine = new Vector2Int(0, 0),
                 limites = new Rect(0f, 0f, 94f, 39f),
-                carte = new[]
+                carte = new string[]
                 {
                     "#########################################################################################...##",
                     "#########################################################################################...##",
@@ -485,14 +485,14 @@ namespace INYS.Niveaux.Edition
                     "##############################################################################################",
                     "##############################################################################################",
                 },
-                plateformes = new[]
+                plateformes = new PlateformeGodot[]
                 {
                 },
-                sorties = new[]
+                sorties = new SortieGodot[]
                 {
                     new SortieGodot { position = new Vector2(1424f, 0f), couchee = true, largeur = 3 },
                 },
-                indices = new[]
+                indices = new IndiceGodot[]
                 {
                     new IndiceGodot { position = new Vector2(73f, 282f), texte = "{dash} : dash dans 8 directions" },
                     new IndiceGodot { position = new Vector2(74f, 293f), texte = "Toucher le sol recharge ton dash" },
