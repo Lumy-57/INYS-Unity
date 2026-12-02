@@ -8,7 +8,7 @@ namespace INYS.Elements
     /// <summary>
     /// Œil qui regarde : il s'ouvre et se ferme sur un cycle commun à tout le niveau (3,9 s, que
     /// la musique suit). Ouvert, son regard balaie la salle jusqu'aux murs ; y rester trop
-    /// longtemps tue (l'exposition sera branchée avec le fantôme : voir Voit()).
+    /// longtemps tue (le fantôme compte son exposition : voir Voit()).
     /// Le prefab a un enfant « Globe » (sphère sombre) et un enfant « Pupille ».
     /// </summary>
     public class Oeil : ElementNiveau
@@ -57,7 +57,8 @@ namespace INYS.Elements
 
         /// <summary>
         /// Vrai si l'œil, ouvert, voit ce point : à portée et sans bloc solide entre les deux.
-        /// Les zones en déclencheur ne cachent pas ; « ignorer » est la collision du fantôme.
+        /// Les zones en déclencheur et les murs invisibles ne cachent pas ; « ignorer » est une
+        /// collision à ne pas compter.
         /// </summary>
         public bool Voit(Vector2 point, Collider ignorer = null)
         {
@@ -67,7 +68,7 @@ namespace INYS.Elements
             Vector3 de = new Vector3(c.x, c.y, transform.position.z);
             Vector3 vers = new Vector3(point.x, point.y, transform.position.z) - de;
             foreach (var h in Physics.RaycastAll(de, vers.normalized, vers.magnitude, ~0, QueryTriggerInteraction.Ignore))
-                if (h.collider != ignorer) return false;
+                if (h.collider != ignorer && h.collider.GetComponent<INYS.Tuiles.MurInvisible>() == null) return false;
             return true;
         }
 
