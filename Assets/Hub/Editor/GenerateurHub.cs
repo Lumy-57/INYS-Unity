@@ -24,6 +24,7 @@ namespace INYS.Hub.Edition
         const string CheminListe = "Assets/Hub/Chapitres.asset";
         const string DossierScenes = "Assets/Scenes/Chapitres";
         const string NomRacine = "Hub - Château";
+        const string CheminMusique = "Assets/Hub/Audio/MusiqueHub.ogg";
         const float Px = 1f / 16f;
         const float MurZ = 1f;  // face avant du mur du fond
 
@@ -65,10 +66,31 @@ namespace INYS.Hub.Edition
             PreparerCamera(fantome);
             ConstruirePoussiere(racine.transform);
             ConstruireVolume(racine.transform);
+            ConstruireMusique(racine.transform);
 
             EditorSceneManager.MarkSceneDirty(racine.scene);
             Selection.activeGameObject = fantome.gameObject;
             Debug.Log("[Hub] Château généré. Enregistre la scène, puis lance-la (ou passe par New Game / Continue).");
+        }
+
+        /// <summary>Ajoute (ou remplace) la musique dans la scène ouverte sans regénérer le château.</summary>
+        [MenuItem("INYS/Hub/Ajouter la musique")]
+        public static void MenuMusique()
+        {
+            GameObject chateau = GameObject.Find(NomRacine);
+            Transform parent = chateau != null ? chateau.transform : null;
+            Transform existante = parent != null ? parent.Find("Musique") : null;
+            if (existante == null && parent == null)
+            {
+                GameObject seule = GameObject.Find("Musique");
+                if (seule != null) existante = seule.transform;
+            }
+            if (existante != null) Undo.DestroyObjectImmediate(existante.gameObject);
+            GameObject go = ConstruireMusique(parent);
+            if (go == null) return;
+            Undo.RegisterCreatedObjectUndo(go, "Ajouter la musique");
+            EditorSceneManager.MarkSceneDirty(go.scene);
+            Selection.activeGameObject = go;
         }
 
         [MenuItem("INYS/Hub/Créer les scènes des chapitres")]
@@ -419,6 +441,27 @@ namespace INYS.Hub.Edition
             v.isGlobal = true;
             v.priority = 1f;
             v.sharedProfile = profil;
+        }
+
+        /// <summary>Musique d'ambiance du hub : non spatialisée, en boucle dès le chargement.</summary>
+        static GameObject ConstruireMusique(Transform racine)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(CheminMusique);
+            if (clip == null)
+            {
+                Debug.LogWarning($"[Hub] Musique introuvable : {CheminMusique}");
+                return null;
+            }
+            var go = new GameObject("Musique");
+            if (racine != null) go.transform.SetParent(racine, false);
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.loop = true;
+            source.playOnAwake = true;
+            source.spatialBlend = 0f;
+            source.volume = 0.6f;
+            source.priority = 0;
+            return go;
         }
 
         // ---------------------------------------------------------------- outils
