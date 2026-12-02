@@ -1,3 +1,4 @@
+using INYS.Joueur;
 using UnityEngine;
 
 namespace INYS.Hub

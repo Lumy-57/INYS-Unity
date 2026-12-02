@@ -1,13 +1,13 @@
 using UnityEngine;
 
-namespace INYS.Hub
+namespace INYS.Joueur
 {
     /// <summary>
     /// Caméra de côté (2.5D) qui suit le fantôme en douceur, regarde un peu devant lui et ne sort
-    /// pas des limites du château.
+    /// pas des limites réglées pour la scène (le château, un niveau…).
     /// </summary>
     [RequireComponent(typeof(Camera))]
-    public class CameraHub : MonoBehaviour
+    public class CameraFantome : MonoBehaviour
     {
         public Fantome cible;
         [Tooltip("Recul de la caméra devant le plan du fantôme (Z = 0).")]
