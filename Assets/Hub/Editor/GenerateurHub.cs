@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
+using INYS.Joueur;
+using INYS.Joueur.Edition;
 using INYS.Menu;
 using TMPro;
 using UnityEditor;
@@ -286,85 +288,46 @@ namespace INYS.Hub.Edition
             lo.amplitude = 0.15f;
         }
 
+        /// <summary>Le fantôme (prefab Assets/Fantome) posé au départ du hub.</summary>
         static Fantome ConstruireFantome(Transform racine)
         {
             var depart = new GameObject("Départ");
             depart.transform.SetParent(racine, false);
             depart.transform.position = new Vector3(2f, 7f * Px, 0f);
 
-            var go = new GameObject("Fantôme");
-            go.transform.SetParent(racine, false);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(GenerateurFantome.PrefabFantome(), racine);
             go.transform.position = depart.transform.position;
-            var f = go.AddComponent<Fantome>();
-            f.ControlesParDefaut();
-
-            var v = new GameObject("Visuel");
-            v.transform.SetParent(go.transform, false);
-            v.transform.localScale = Vector3.one * 0.72f;
-            v.AddComponent<MeshFilter>();
-            var mr = v.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = MateriauMenu("Fantome", new Color(1.25f, 1.25f, 1.3f));
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            var g = v.AddComponent<GhostPlaceholder>();
-            g.amplitude = 0.04f;
-            g.inclinaison = 2f;
-
-            Material noir = MateriauMenu("Yeux", new Color(0.02f, 0.02f, 0.04f));
-            var yeux = new Transform[2];
-            for (int i = 0; i < 2; i++)
-            {
-                GameObject oeil = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                Object.DestroyImmediate(oeil.GetComponent<Collider>());
-                oeil.name = i == 0 ? "Oeil gauche" : "Oeil droit";
-                oeil.transform.SetParent(v.transform, false);
-                oeil.transform.localPosition = new Vector3(i == 0 ? -0.16f : 0.16f, 0.14f, -0.01f);
-                oeil.transform.localScale = new Vector3(0.11f, 0.17f, 1f);
-                oeil.GetComponent<MeshRenderer>().sharedMaterial = noir;
-                yeux[i] = oeil.transform;
-            }
-            g.yeux = yeux;
-
-            var lg = new GameObject("Lueur");
-            lg.transform.SetParent(go.transform, false);
-            lg.transform.localPosition = new Vector3(0f, 0f, -0.6f);
-            var l = lg.AddComponent<Light>();
-            l.type = LightType.Point;
-            l.color = new Color(0.75f, 0.85f, 1f);
-            l.range = 5f;
-            l.intensity = 1.6f;
-            l.shadows = LightShadows.None;
-
-            f.visuel = v.transform;
-            f.lueur = l;
+            var f = go.GetComponent<Fantome>();
             depart.AddComponent<DepartHub>().fantome = f;
             return f;
         }
 
+        /// <summary>La caméra (prefab Assets/Fantome), réglée sur les limites du château.</summary>
         static void PreparerCamera(Fantome fantome)
         {
-            Camera cam = Camera.main;
-            if (cam == null)
+            CameraFantome suivi = Object.FindFirstObjectByType<CameraFantome>();
+            if (suivi == null)
             {
-                var go = new GameObject("Main Camera") { tag = "MainCamera" };
+                // L'ancienne caméra de la scène laisse la place à celle du prefab (Ctrl+Z pour annuler)
+                Camera ancienne = Camera.main;
+                if (ancienne != null)
+                {
+                    Debug.Log($"[Hub] Caméra « {ancienne.name} » remplacée par le prefab Caméra Fantôme.");
+                    Undo.DestroyObjectImmediate(ancienne.gameObject);
+                }
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(GenerateurFantome.PrefabCamera());
                 Undo.RegisterCreatedObjectUndo(go, "Caméra du hub");
-                cam = go.AddComponent<Camera>();
-                go.AddComponent<AudioListener>();
+                suivi = go.GetComponent<CameraFantome>();
             }
-            Undo.RecordObject(cam, "Caméra du hub");
-            Undo.RecordObject(cam.transform, "Caméra du hub");
-            cam.orthographic = false;
-            cam.fieldOfView = 40f;
-            cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 120f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Brume;
-            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
-
-            var suivi = cam.GetComponent<CameraHub>();
-            if (suivi == null) suivi = Undo.AddComponent<CameraHub>(cam.gameObject);
+            Undo.RecordObject(suivi, "Caméra du hub");
+            Undo.RecordObject(suivi.transform, "Caméra du hub");
             suivi.cible = fantome;
+            suivi.limiter = true;
+            suivi.limites = new Rect(-2f, -2f, 64f, 31f);
             Vector3 p = fantome.transform.position;
-            cam.transform.SetPositionAndRotation(new Vector3(Mathf.Max(p.x, 11f), Mathf.Max(p.y + 1.2f, 4.7f), -suivi.distance), Quaternion.identity);
+            suivi.transform.SetPositionAndRotation(new Vector3(Mathf.Max(p.x, 11f), Mathf.Max(p.y + 1.2f, 4.7f), -suivi.distance), Quaternion.identity);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(suivi);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(suivi.transform);
         }
 
         static void ConstruirePoussiere(Transform racine)
@@ -465,16 +428,6 @@ namespace INYS.Hub.Edition
                 m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
             }
             AssetDatabase.CreateAsset(m, chemin);
-            return m;
-        }
-
-        /// <summary>Matériau du menu s'il existe (fantôme, yeux), sinon un équivalent dans le hub.</summary>
-        static Material MateriauMenu(string nom, Color couleur)
-        {
-            var m = AssetDatabase.LoadAssetAtPath<Material>($"Assets/Menu/Materiaux/{nom}.mat");
-            if (m != null) return m;
-            m = Materiau(nom, true, couleur);
-            m.SetFloat("_Cull", 0f);
             return m;
         }
     }

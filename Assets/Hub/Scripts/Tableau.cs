@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
+using INYS.Joueur;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;

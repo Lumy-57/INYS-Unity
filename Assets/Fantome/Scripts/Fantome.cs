@@ -1,9 +1,10 @@
 using System;
 using INYS.Elements;
+using INYS.Hub;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace INYS.Hub
+namespace INYS.Joueur
 {
     /// <summary>
     /// Le fantôme jouable, porté depuis Player.cs (Godot) : mêmes réglages, convertis en cases
