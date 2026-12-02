@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a52b5487949e51341b086d471443e32b, type: 3}
+  m_Name: Pont
+  m_EditorClassIdentifier: Assembly-CSharp::INYS.Tuiles.TuilePrefab
+  icone: {fileID: 21300000, guid: 1428b5fee805d684f8d7047838d643b6, type: 3}
+  prefab: {fileID: 2928470585333054909, guid: 334528804c7117f4bacf69c4ae1f9e66, type: 3}

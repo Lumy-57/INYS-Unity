@@ -11,6 +11,48 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Hub.unity
     guid: 379c011263125a142ab9f53186122dea
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-1.unity
+    guid: 01af503b3dc04f746a89275ccf471b8a
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-2.unity
+    guid: e46f813da10858244a9090052c754f7f
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-3.unity
+    guid: 56145203de7afd94686eaf6f791c4295
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-4.unity
+    guid: bafafe582ba18b14886141016a1072e5
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-5.unity
+    guid: a2b665a666c8dea40bcf4e79ddbf05da
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-6.unity
+    guid: 633ac80b880d30c468e6dc129ff984d1
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-7.unity
+    guid: 4c2a6dfe624c3c7468ba830647963d9b
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-8.unity
+    guid: 59e493a06ad280442b24ccbbb1ccccc8
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/chapitre-9.unity
+    guid: 491cc1a47daafde4c9a68d8ee89ba1c5
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/Chapitre 1/01 - Braises.unity
+    guid: 88b6b6b5742f4434e8a7356134530e38
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/Chapitre 1/02 - Cendres.unity
+    guid: 6bbc05c42b38f8a439cfb6831bd73a31
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/Chapitre 1/03 - Murets.unity
+    guid: 992ea86f267a6d4468c02ed1ae07a457
+  - enabled: 1
+    path: "Assets/Scenes/Chapitres/Chapitre 1/04 - \xC9veil.unity"
+    guid: 2f7af0e9c611ec2438722400de88671c
+  - enabled: 1
+    path: Assets/Scenes/Chapitres/Chapitre 1/05 - Souffle.unity
+    guid: f29b12d7dc1a986429cbfd53c49f9ce4
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
