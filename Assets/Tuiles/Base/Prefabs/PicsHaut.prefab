@@ -63,6 +63,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2407634113200997993}
+  - component: {fileID: 8628362104841426575}
   m_Layer: 0
   m_Name: PicsHaut
   m_TagString: Untagged
@@ -176,3 +177,15 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8628362104841426575
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5613286942188033960}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0f0d83fa4d24f4c962a9340dc3c74dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::INYS.Tuiles.Pics

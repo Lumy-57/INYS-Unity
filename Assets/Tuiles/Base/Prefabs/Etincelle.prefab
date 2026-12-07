@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7932316905024441609}
   - component: {fileID: 8339545978848831244}
+  - component: {fileID: 1023691521943149956}
   m_Layer: 0
   m_Name: Etincelle
   m_TagString: Untagged
@@ -144,3 +145,16 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1023691521943149956
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3498527967529662816}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5bac098c5974bfab282763c5009f91b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::INYS.Tuiles.Etincelle
+  visuel: {fileID: 0}

@@ -561,7 +561,7 @@ namespace INYS.Joueur
                 if (sous != null)
                 {
                     sous.FantomeDessus = true;
-                    dernierePosPlateforme = sous.Corps != null ? sous.Corps.position : sous.transform.position;
+                    dernierePosPlateforme = sous.PositionCorps;
                 }
             }
         }
@@ -578,9 +578,10 @@ namespace INYS.Joueur
         /// </summary>
         void SuivrePlateforme()
         {
-            if (PlateformeSous != null && PlateformeSous.Corps != null)
+            if (PlateformeSous != null)
             {
-                Vector3 p = PlateformeSous.Corps.position;
+                // La position physique (pas celle du Transform interpolé, en retard d'une image)
+                Vector3 p = PlateformeSous.PositionCorps;
                 Vector3 d = p - dernierePosPlateforme;
                 dernierePosPlateforme = p;
                 if (d.x != 0f)
@@ -614,10 +615,13 @@ namespace INYS.Joueur
                 float gauche = r.xMax - b.min.x, droite = b.max.x - r.xMin;
                 float bas = r.yMax - b.min.y, haut = b.max.y - r.yMin;
                 float m = Mathf.Min(Mathf.Min(gauche, droite), Mathf.Min(bas, haut));
-                Vector3 sortie = m == gauche ? Vector3.left * (gauche + Peau)
+                // Posé dessus (centre au-dessus de son dessus) : toujours par le haut, pour ne pas
+                // glisser de côté quand elle monte vite
+                bool dessus = r.center.y > b.max.y - 0.25f * r.height;
+                Vector3 sortie = dessus || m == haut ? Vector3.up * (haut + Peau)
+                    : m == gauche ? Vector3.left * (gauche + Peau)
                     : m == droite ? Vector3.right * (droite + Peau)
-                    : m == bas ? Vector3.down * (bas + Peau)
-                    : Vector3.up * (haut + Peau);
+                    : Vector3.down * (bas + Peau);
                 transform.position += sortie;
             }
             if (!touchePlateforme) return;

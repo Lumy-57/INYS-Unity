@@ -59,6 +59,11 @@ namespace INYS.Elements
         public Vector2 Mouvement { get; private set; }
         /// <summary>La partie qui bouge (enfant « Corps ») : le fantôme posé dessus la suit.</summary>
         public Transform Corps => corps;
+        /// <summary>
+        /// Position physique de la partie qui bouge. Le Rigidbody est interpolé : son Transform
+        /// suit avec une image de retard, alors que sa collision est déjà ici.
+        /// </summary>
+        public Vector3 PositionCorps => rb != null ? rb.position : corps != null ? corps.position : transform.position;
 
         Transform corps;
         Rigidbody rb;
