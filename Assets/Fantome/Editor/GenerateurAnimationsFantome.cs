@@ -11,6 +11,8 @@ namespace INYS.Joueur.Edition
     /// dash, atterrissage, mort, réapparition), puis équipe le prefab : Animator + AnimationFantome.
     /// Les clips animent le nœud « Visuel/Pose » (position, rotation, échelle) et la position des
     /// yeux ; on les retouche ensuite dans la fenêtre Animation (sélectionner le Fantôme).
+    /// Une seconde couche « Lueur » (clips Eclaire et Sombre) teinte le corps selon « DashDispo » :
+    /// éclairé tant que le dash est disponible, sombre une fois utilisé jusqu'à la recharge.
     /// Hiérarchie du visuel : Visuel (retourné selon le regard, écrasé par les sauts) > Pose
     /// (animée) > Corps (maillage du fantôme et yeux).
     /// </summary>
@@ -19,6 +21,9 @@ namespace INYS.Joueur.Edition
         public const string Dossier = GenerateurFantome.Dossier + "/Animations";
         public const string CheminControleur = Dossier + "/Fantome.controller";
         const string CheminPose = "Visuel/Pose";
+        const string CoucheLueur = "Lueur";
+        // Teinte du corps quand le dash est utilisé (multiplie la couleur du matériau)
+        const float TeinteSombre = 0.55f;
 
         [MenuItem("INYS/Fantôme/Générer les animations")]
         public static void Generer()
@@ -124,7 +129,13 @@ namespace INYS.Joueur.Edition
         static AnimatorController Controleur(Transform racine, Transform corps, bool remplacer)
         {
             var existant = AssetDatabase.LoadAssetAtPath<AnimatorController>(CheminControleur);
-            if (existant != null && !remplacer) return existant;
+            if (existant != null && !remplacer)
+            {
+                // « Garder » : on ajoute seulement la couche de lueur si elle manque encore
+                AjouterCoucheLueur(existant, racine, corps, false);
+                AssetDatabase.SaveAssets();
+                return existant;
+            }
 
             if (!AssetDatabase.IsValidFolder(Dossier)) AssetDatabase.CreateFolder(GenerateurFantome.Dossier, "Animations");
             var clips = Clips(racine, corps, remplacer);
@@ -170,9 +181,99 @@ namespace INYS.Joueur.Edition
                     _ => 0.1f,
                 };
             }
+            AjouterCoucheLueur(c, racine, corps, remplacer);
             EditorUtility.SetDirty(c);
             AssetDatabase.SaveAssets();
             return c;
+        }
+
+        /// <summary>
+        /// Couche « Lueur » : deux états, Eclaire (dash disponible) et Sombre (dash utilisé), qui ne
+        /// touchent qu'à la couleur du corps. Ne fait rien si la couche existe déjà.
+        /// </summary>
+        static void AjouterCoucheLueur(AnimatorController c, Transform racine, Transform corps, bool remplacer)
+        {
+            foreach (AnimatorControllerLayer l in c.layers) if (l.name == CoucheLueur) return;
+
+            var rendu = corps.GetComponent<MeshRenderer>();
+            Material m = rendu != null ? rendu.sharedMaterial : null;
+            if (m == null)
+            {
+                Debug.LogWarning("[Fantôme] Pas de matériau sur le corps : couche « Lueur » non créée.");
+                return;
+            }
+            string propriete = m.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
+            Color pleine = m.HasProperty(propriete) ? m.GetColor(propriete) : Color.white;
+            Color sombre = new Color(pleine.r * TeinteSombre, pleine.g * TeinteSombre, pleine.b * TeinteSombre, pleine.a);
+            string chemin = AnimationUtility.CalculateTransformPath(corps, racine);
+            AnimationClip eclaire = ClipCouleur("Eclaire", chemin, propriete, pleine, remplacer);
+            AnimationClip assombri = ClipCouleur("Sombre", chemin, propriete, sombre, remplacer);
+
+            bool aParam = false;
+            foreach (AnimatorControllerParameter p in c.parameters) if (p.name == "DashDispo") aParam = true;
+            if (!aParam)
+                c.AddParameter(new AnimatorControllerParameter
+                {
+                    name = "DashDispo", type = AnimatorControllerParameterType.Bool, defaultBool = true
+                });
+
+            var sm = new AnimatorStateMachine { name = CoucheLueur, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(sm, c);
+            c.AddLayer(new AnimatorControllerLayer
+            {
+                name = CoucheLueur,
+                stateMachine = sm,
+                defaultWeight = 1f,
+                blendingMode = AnimatorLayerBlendingMode.Override,
+            });
+
+            // Sans « write defaults » : la couche ne doit pas écraser la pose de la couche de base
+            AnimatorState etatEclaire = sm.AddState("Eclaire", new Vector3(300f, 0f, 0f));
+            etatEclaire.motion = eclaire;
+            etatEclaire.writeDefaultValues = false;
+            AnimatorState etatSombre = sm.AddState("Sombre", new Vector3(300f, 100f, 0f));
+            etatSombre.motion = assombri;
+            etatSombre.writeDefaultValues = false;
+            sm.defaultState = etatEclaire;
+
+            Transition(etatEclaire, etatSombre, AnimatorConditionMode.IfNot);
+            Transition(etatSombre, etatEclaire, AnimatorConditionMode.If);
+            EditorUtility.SetDirty(c);
+        }
+
+        static void Transition(AnimatorState de, AnimatorState vers, AnimatorConditionMode mode)
+        {
+            AnimatorStateTransition t = de.AddTransition(vers);
+            t.AddCondition(mode, 0f, "DashDispo");
+            t.hasExitTime = false;
+            t.hasFixedDuration = true;
+            t.duration = 0.08f;
+        }
+
+        /// <summary>Clip qui tient le corps à une couleur (les deux clés se retouchent ensuite).</summary>
+        static AnimationClip ClipCouleur(string nom, string chemin, string propriete, Color couleur, bool remplacer)
+        {
+            string cheminClip = $"{Dossier}/{nom}.anim";
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(cheminClip);
+            bool nouveau = clip == null;
+            if (!nouveau && !remplacer) return clip;
+            if (nouveau) clip = new AnimationClip { name = nom };
+            else clip.ClearCurves();
+
+            string[] canaux = { "r", "g", "b", "a" };
+            for (int i = 0; i < 4; i++)
+            {
+                var courbe = AnimationCurve.Constant(0f, 0.1f, couleur[i]);
+                AnimationUtility.SetEditorCurve(clip,
+                    EditorCurveBinding.FloatCurve(chemin, typeof(MeshRenderer), $"material.{propriete}.{canaux[i]}"), courbe);
+            }
+            var reglages = AnimationUtility.GetAnimationClipSettings(clip);
+            reglages.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(clip, reglages);
+
+            if (nouveau) AssetDatabase.CreateAsset(clip, cheminClip);
+            else EditorUtility.SetDirty(clip);
+            return clip;
         }
 
         // ------------------------------------------------------------ clips

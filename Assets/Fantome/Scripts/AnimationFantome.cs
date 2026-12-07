@@ -7,6 +7,8 @@ namespace INYS.Joueur
     /// course (« VitesseCourse », 1 = course normale). Les clips et les transitions se retouchent
     /// dans les fenêtres Animator et Animation ; ce script ne fait que choisir l'état.
     /// Ordre de priorité : mort, réapparition, dash, mur, saut / chute, atterrissage, course, repos.
+    /// Donne aussi « DashDispo » (booléen) à la couche « Lueur » : le fantôme est éclairé tant que
+    /// son dash est disponible, sombre une fois utilisé jusqu'à la recharge.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Fantome))]
@@ -18,6 +20,7 @@ namespace INYS.Joueur
 
         public static readonly int ParamEtat = Animator.StringToHash("Etat");
         public static readonly int ParamVitesse = Animator.StringToHash("VitesseCourse");
+        public static readonly int ParamDashDispo = Animator.StringToHash("DashDispo");
 
         public Animator animator;
 
@@ -33,8 +36,13 @@ namespace INYS.Joueur
         /// <summary>L'état donné à l'Animator à cette image.</summary>
         public Etat Courant { get; private set; }
 
+        /// <summary>Vrai tant que le dash est disponible (ou en cours) : le fantôme est éclairé.</summary>
+        public bool DashDispo => fantome.Dashes > 0 || fantome.EnDash;
+
         Fantome fantome;
         float atterrissage, reapparition;
+        RuntimeAnimatorController controleurVu;
+        bool aDashDispo; // les anciens contrôleurs n'ont pas encore la couche « Lueur »
 
         void Awake()
         {
@@ -66,6 +74,14 @@ namespace INYS.Joueur
             animator.SetInteger(ParamEtat, (int)Courant);
             float course = fantome.vitesseCourse > 0f ? Mathf.Abs(fantome.Vitesse.x) / fantome.vitesseCourse : 1f;
             animator.SetFloat(ParamVitesse, Mathf.Clamp(course, 0.5f, 2f));
+            if (controleurVu != animator.runtimeAnimatorController)
+            {
+                controleurVu = animator.runtimeAnimatorController;
+                aDashDispo = false;
+                foreach (AnimatorControllerParameter p in animator.parameters)
+                    if (p.nameHash == ParamDashDispo && p.type == AnimatorControllerParameterType.Bool) aDashDispo = true;
+            }
+            if (aDashDispo) animator.SetBool(ParamDashDispo, DashDispo);
         }
 
         Etat Choisir()
