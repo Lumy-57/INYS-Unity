@@ -14,6 +14,25 @@ namespace INYS.Tuiles
         const float Decouvert = 0.3f;   // opacité d'un pan découvert
         const float VitesseFondu = 2.5f;
 
+        static Material transparentAuto;
+
+        /// <summary>Sans matériau découvert réglé : une copie transparente du matériau du mur (URP Lit).</summary>
+        static Material Transparent(Material source)
+        {
+            if (transparentAuto != null || source == null) return transparentAuto;
+            var m = new Material(source) { name = source.name + " (découvert)" };
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            transparentAuto = m;
+            return m;
+        }
+
         static readonly Dictionary<Vector2Int, FausseParoi> ParCase = new Dictionary<Vector2Int, FausseParoi>();
 
         [Tooltip("Matériau transparent du pan découvert (même couleur que le mur).")]
@@ -86,10 +105,12 @@ namespace INYS.Tuiles
         void Decouvrir()
         {
             Trouvee = true;
-            if (rendu == null || materiauDecouvert == null) return;
+            if (rendu == null) return;
+            Material m = materiauDecouvert != null ? materiauDecouvert : Transparent(rendu.sharedMaterial);
+            if (m == null) return;
             bloc = new MaterialPropertyBlock();
-            couleur = materiauDecouvert.HasProperty("_BaseColor") ? materiauDecouvert.GetColor("_BaseColor") : materiauDecouvert.color;
-            rendu.sharedMaterial = materiauDecouvert;
+            couleur = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
+            rendu.sharedMaterial = m;
             // L'ombre portée disparaît avec le pan
             rendu.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }

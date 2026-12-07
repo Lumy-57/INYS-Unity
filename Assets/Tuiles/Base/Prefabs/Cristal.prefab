@@ -100,6 +100,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2361211864105952701}
   - component: {fileID: 3727681873406203625}
+  - component: {fileID: 5499061379249043274}
   m_Layer: 0
   m_Name: Cristal
   m_TagString: Untagged
@@ -144,3 +145,16 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.5625
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &5499061379249043274
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8753487569759065339}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 063287ac24d54a068f9b49d6ce6ddeba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::INYS.Tuiles.Cristal
+  visuel: {fileID: 0}
